@@ -5,6 +5,7 @@ import com.hasse.server.api.dto.WorkflowRunResponse;
 import com.hasse.server.api.dto.WorkflowRunResponse.TaskInstanceSummaryView;
 import com.hasse.server.domain.TaskInstance;
 import com.hasse.server.domain.WorkflowRun;
+import com.hasse.server.engine.WorkflowCancellationService;
 import com.hasse.server.service.WorkflowRunService;
 import com.hasse.server.service.WorkflowRunService.RunDetails;
 import com.hasse.server.service.WorkflowRunService.SubmissionResult;
@@ -27,10 +28,16 @@ import org.springframework.web.bind.annotation.RestController;
 public class WorkflowRunController {
 
     private final WorkflowRunService service;
+    private final WorkflowCancellationService cancellationService;
     private final CanonicalJson canonicalJson;
 
-    public WorkflowRunController(WorkflowRunService service, CanonicalJson canonicalJson) {
+    public WorkflowRunController(
+            WorkflowRunService service,
+            WorkflowCancellationService cancellationService,
+            CanonicalJson canonicalJson
+    ) {
         this.service = service;
+        this.cancellationService = cancellationService;
         this.canonicalJson = canonicalJson;
     }
 
@@ -50,6 +57,12 @@ public class WorkflowRunController {
     @GetMapping("/{runId}")
     public WorkflowRunResponse getRun(@PathVariable UUID runId) {
         RunDetails details = service.getRun(runId);
+        return toResponse(details.run(), details.tasks());
+    }
+
+    @PostMapping("/{runId}/cancel")
+    public WorkflowRunResponse cancelRun(@PathVariable UUID runId) {
+        RunDetails details = cancellationService.cancelRun(runId);
         return toResponse(details.run(), details.tasks());
     }
 

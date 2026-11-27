@@ -33,7 +33,7 @@ COPY --from=build --chown=hasse:hasse /workspace/extracted/snapshot-dependencies
 COPY --from=build --chown=hasse:hasse /workspace/extracted/application/ ./
 
 USER hasse
-EXPOSE 8080
+EXPOSE 8080 9090
 
 HEALTHCHECK --interval=10s --timeout=3s --start-period=25s --retries=5 \
   CMD curl -fsS http://localhost:8080/actuator/health/readiness || exit 1

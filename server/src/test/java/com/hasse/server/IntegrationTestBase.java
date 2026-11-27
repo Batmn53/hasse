@@ -2,6 +2,7 @@ package com.hasse.server;
 
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.context.TestPropertySource;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.utility.DockerImageName;
@@ -11,6 +12,10 @@ import org.testcontainers.utility.DockerImageName;
  * Containers are started once per test JVM to avoid repeated startup overhead while keeping
  * test runs isolated via unique workflow names, run IDs, and idempotency keys.
  */
+@TestPropertySource(properties = {
+        "spring.grpc.server.port=0",
+        "hasse.engine.scheduling-enabled=false"
+})
 public abstract class IntegrationTestBase {
 
     protected static final PostgreSQLContainer POSTGRES =

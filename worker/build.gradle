@@ -1,0 +1,39 @@
+plugins {
+    alias(libs.plugins.spring.boot)
+    alias(libs.plugins.spring.dependency.management)
+}
+
+dependencies {
+    implementation project(':proto')
+    implementation 'org.springframework.boot:spring-boot-starter'
+
+    testImplementation 'org.springframework.boot:spring-boot-starter-test'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+def forbiddenTokens = ['postgresql', 'jdbc', 'flyway', 'lettuce', 'jedis', 'data-redis']
+
+tasks.register('verifyWorkerIsolation') {
+    group = 'verification'
+    description = 'Ensures :worker never has compile or runtime dependencies on PostgreSQL, JDBC, Flyway, or Redis.'
+    doLast {
+        ['compileClasspath', 'runtimeClasspath'].each { cfgName ->
+            def cfg = configurations.getByName(cfgName)
+            cfg.resolvedConfiguration.resolvedArtifacts.each { artifact ->
+                def id = artifact.moduleVersion.id
+                def coords = "${id.group}:${id.name}".toLowerCase()
+                def hit = forbiddenTokens.find { token -> coords.contains(token) }
+                if (hit != null) {
+                    throw new GradleException(
+                        "Worker isolation violation in ${cfgName}: forbidden dependency '${coords}' matched '${hit}'. Workers must only use gRPC (:proto)."
+                    )
+                }
+            }
+        }
+        logger.lifecycle(':worker:verifyWorkerIsolation passed (zero DB/Redis dependencies)')
+    }
+}
+
+tasks.named('check') {
+    dependsOn 'verifyWorkerIsolation'
+}

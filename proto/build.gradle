@@ -1,0 +1,32 @@
+plugins {
+    id 'java-library'
+    alias(libs.plugins.protobuf)
+}
+
+dependencies {
+    api platform(libs.grpc.bom)
+    api libs.protobuf.java
+    api libs.grpc.stub
+    api libs.grpc.protobuf
+    compileOnly libs.jakarta.annotation.api
+}
+
+protobuf {
+    protoc {
+        artifact = libs.protobuf.protoc.get().toString()
+    }
+    plugins {
+        grpc {
+            artifact = libs.grpc.protoc.gen.get().toString()
+        }
+    }
+    generateProtoTasks {
+        all().configureEach { task ->
+            task.plugins {
+                grpc {
+                    option '@generated=omit'
+                }
+            }
+        }
+    }
+}

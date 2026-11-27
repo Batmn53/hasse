@@ -1,9 +1,20 @@
-HELP.md
 .gradle
 build/
+**/build/
 !gradle/wrapper/gradle-wrapper.jar
 !**/src/main/**/build/
 !**/src/test/**/build/
+
+# Gradle dependency lockfiles MUST be tracked
+!*gradle.lockfile
+!**/gradle.lockfile
+
+# Local environment secrets and outputs
+.env
+.env.*
+!.env.example
+benchmarks/raw/
+*.log
 
 ### STS ###
 .apt_generated

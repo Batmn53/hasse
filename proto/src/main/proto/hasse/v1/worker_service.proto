@@ -1,0 +1,24 @@
+syntax = "proto3";
+
+package hasse.v1;
+
+option java_package = "com.hasse.proto.v1";
+option java_multiple_files = true;
+option java_outer_classname = "WorkerServiceProto";
+
+// Foundational gRPC service boundary shared between :server and :worker.
+// Phase 3 expands this contract with task claiming, heartbeats, checkpoints,
+// completions, and failure reporting RPCs.
+service WorkerCoordinatorService {
+  rpc Ping (PingRequest) returns (PingResponse);
+}
+
+message PingRequest {
+  string worker_id = 1;
+  repeated string supported_task_types = 2;
+}
+
+message PingResponse {
+  string server_id = 1;
+  int64 server_epoch_ms = 2;
+}

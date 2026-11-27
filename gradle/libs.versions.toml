@@ -1,0 +1,27 @@
+[versions]
+springBoot = "4.2.0"
+springDependencyManagement = "1.1.7"
+protobufPlugin = "0.10.1"
+protobufJava = "4.36.2"
+grpc = "1.84.1"
+postgresql = "42.7.14"
+flyway = "12.11.0"
+testcontainers = "2.0.5"
+testcontainersRedis = "2.2.4"
+
+[libraries]
+protobuf-java = { module = "com.google.protobuf:protobuf-java", version.ref = "protobufJava" }
+protobuf-protoc = { module = "com.google.protobuf:protoc", version.ref = "protobufJava" }
+grpc-bom = { module = "io.grpc:grpc-bom", version.ref = "grpc" }
+grpc-stub = { module = "io.grpc:grpc-stub", version.ref = "grpc" }
+grpc-protobuf = { module = "io.grpc:grpc-protobuf", version.ref = "grpc" }
+grpc-protoc-gen = { module = "io.grpc:protoc-gen-grpc-java", version.ref = "grpc" }
+jakarta-annotation-api = { module = "jakarta.annotation:jakarta.annotation-api", version = "3.0.0" }
+postgresql-driver = { module = "org.postgresql:postgresql", version.ref = "postgresql" }
+flyway-database-postgresql = { module = "org.flywaydb:flyway-database-postgresql", version.ref = "flyway" }
+testcontainers-redis = { module = "com.redis:testcontainers-redis", version.ref = "testcontainersRedis" }
+
+[plugins]
+spring-boot = { id = "org.springframework.boot", version.ref = "springBoot" }
+spring-dependency-management = { id = "io.spring.dependency-management", version.ref = "springDependencyManagement" }
+protobuf = { id = "com.google.protobuf", version.ref = "protobufPlugin" }

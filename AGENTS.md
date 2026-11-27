@@ -20,9 +20,11 @@ This document defines the authoritative engineering conventions, architectural c
    - Stop and wait for explicit approval before moving on.
 4. **Truthfulness & Measurement Integrity:** Never fabricate test results, benchmarks, coverage percentages, or performance numbers. Any unmeasured metric must be marked `TBD`.
 5. **Test Integrity:** Never delete, weaken, skip, or relax tests merely to obtain a passing build.
-6. **Command Compatibility:** Provide **Windows CMD-compatible commands** (`docker compose ...`, `docker run ... ./gradlew ...`) in user-facing instructions unless explicitly requested otherwise. A host JDK 21 installation is not required when running Gradle builds/tests inside the pinned `eclipse-temurin:21.0.13.1_2-jdk-noble` container:
+6. **Command Compatibility:** Provide **Windows CMD-compatible commands** (`docker compose ...`) in user-facing instructions unless explicitly requested otherwise. A host JDK 21 installation is not required; all builds and Testcontainers tests run via the `test` Compose profile:
    ```cmd
-   docker run --rm -v "%CD%:/workspace" -v hasse_gradle_cache:/root/.gradle -v /var/run/docker.sock:/var/run/docker.sock --add-host=host.docker.internal:host-gateway -e TESTCONTAINERS_HOST_OVERRIDE=host.docker.internal -w /workspace eclipse-temurin:21.0.13.1_2-jdk-noble ./gradlew check --no-daemon --console=plain -Porg.gradle.java.installations.auto-download=false
+   docker compose up -d --build
+   docker compose down
+   docker compose run --rm test
    ```
 7. **Architecture Decision Records (ADRs):** Document significant architectural decisions under `docs/adr/`.
 

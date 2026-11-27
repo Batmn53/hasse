@@ -82,7 +82,7 @@ public class CanonicalJson {
         if (node.isNumber()) {
             return node.numberValue();
         }
-        if (node.isTextual()) {
+        if (node.isString()) {
             return node.stringValue();
         }
         return node.asString();

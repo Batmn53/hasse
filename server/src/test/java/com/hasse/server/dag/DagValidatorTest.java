@@ -229,7 +229,8 @@ class DagValidatorTest {
         return new HasseProperties(
                 new Dag(minTasks, maxTasks, maxEdges),
                 new Limits(262_144, 262_144, 65_536, 65_536),
-                new Defaults(3, 1_000L, 30_000L, 30_000L)
+                new Defaults(3, 1_000L, 30_000L, 30_000L),
+                null
         );
     }
 }

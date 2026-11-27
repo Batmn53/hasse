@@ -15,7 +15,8 @@ class PayloadLimitValidatorTest {
             new HasseProperties(
                     new Dag(1, 500, 2500),
                     new Limits(262_144, 262_144, 65_536, 65_536),
-                    new Defaults(3, 1_000L, 30_000L, 30_000L)
+                    new Defaults(3, 1_000L, 30_000L, 30_000L),
+                    null
             )
     );
 
@@ -60,7 +61,8 @@ class PayloadLimitValidatorTest {
                 new HasseProperties(
                         new Dag(1, 500, 2500),
                         new Limits(1024, 512, 256, 128),
-                        new Defaults(3, 1_000L, 30_000L, 30_000L)
+                        new Defaults(3, 1_000L, 30_000L, 30_000L),
+                        null
                 )
         );
 

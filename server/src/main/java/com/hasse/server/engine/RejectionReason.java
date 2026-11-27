@@ -1,0 +1,12 @@
+package com.hasse.server.engine;
+
+public enum RejectionReason {
+    TASK_NOT_FOUND,
+    INVALID_TASK_STATE,
+    TASK_CANCELLED,
+    STALE_FENCING_TOKEN,
+    WORKER_MISMATCH,
+    LEASE_EXPIRED,
+    TASK_TIMED_OUT,
+    CONFLICTING_DUPLICATE_OPERATION
+}

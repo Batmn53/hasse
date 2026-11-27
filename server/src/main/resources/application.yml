@@ -49,3 +49,8 @@ hasse:
     base-delay-ms: ${HASSE_DEFAULT_BASE_DELAY_MS:1000}
     max-delay-ms: ${HASSE_DEFAULT_MAX_DELAY_MS:30000}
     timeout-ms: ${HASSE_DEFAULT_TIMEOUT_MS:30000}
+  engine:
+    lease-duration-ms: ${HASSE_LEASE_DURATION_MS:10000}
+    default-claim-batch-size: ${HASSE_DEFAULT_CLAIM_BATCH_SIZE:10}
+    max-claim-batch-size: ${HASSE_MAX_CLAIM_BATCH_SIZE:100}
+    deadlock-max-retries: ${HASSE_DEADLOCK_MAX_RETRIES:3}

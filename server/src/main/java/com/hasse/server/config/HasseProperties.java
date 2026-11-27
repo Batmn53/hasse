@@ -11,13 +11,15 @@ import org.springframework.validation.annotation.Validated;
 public record HasseProperties(
         @Valid @NotNull Dag dag,
         @Valid @NotNull Limits limits,
-        @Valid @NotNull Defaults defaults
+        @Valid @NotNull Defaults defaults,
+        @Valid @NotNull Engine engine
 ) {
 
     public HasseProperties {
         dag = dag == null ? new Dag(1, 500, 2500) : dag;
         limits = limits == null ? new Limits(262_144, 262_144, 65_536, 65_536) : limits;
         defaults = defaults == null ? new Defaults(3, 1_000L, 30_000L, 30_000L) : defaults;
+        engine = engine == null ? new Engine(10_000L, 10, 100, 3) : engine;
     }
 
     public record Dag(
@@ -40,6 +42,14 @@ public record HasseProperties(
             @Min(0) long baseDelayMs,
             @Min(0) long maxDelayMs,
             @Min(1) long timeoutMs
+    ) {
+    }
+
+    public record Engine(
+            @Min(100) long leaseDurationMs,
+            @Min(1) int defaultClaimBatchSize,
+            @Min(1) int maxClaimBatchSize,
+            @Min(1) int deadlockMaxRetries
     ) {
     }
 }

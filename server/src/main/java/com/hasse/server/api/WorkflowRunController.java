@@ -79,6 +79,7 @@ public class WorkflowRunController {
                         t.attemptCount(),
                         t.maxAttempts(),
                         t.fencingToken(),
+                        t.leaseOwner(),
                         t.cancelReason(),
                         t.readyAt(),
                         t.completedAt()

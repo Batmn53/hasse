@@ -17,6 +17,7 @@ public record ClaimedTask(
         long timeoutMs,
         long fencingToken,
         String leaseOwner,
+        long grantedLeaseMs,
         OffsetDateTime leaseExpiresAt,
         OffsetDateTime attemptDeadlineAt,
         OffsetDateTime claimedAt

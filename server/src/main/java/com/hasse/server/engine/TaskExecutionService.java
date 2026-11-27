@@ -8,7 +8,9 @@ import com.hasse.server.domain.RunState;
 import com.hasse.server.domain.TaskAttempt;
 import com.hasse.server.domain.TaskState;
 import com.hasse.server.engine.TaskExecutionRepository.LockedTaskState;
+import com.hasse.server.engine.TaskExecutionRepository.RenewedLeaseRow;
 import com.hasse.server.engine.TaskExecutionRepository.TaskHeader;
+import com.hasse.server.engine.TaskExecutionRepository.TaskStateSnapshot;
 import com.hasse.server.support.CanonicalJson;
 import java.time.OffsetDateTime;
 import java.util.LinkedHashSet;
@@ -269,6 +271,99 @@ public class TaskExecutionService {
                     resultingRunState
             );
         });
+    }
+
+    public HeartbeatResult heartbeatTask(UUID taskId, String workerId, long fencingToken) {
+        if (taskId == null) {
+            throw new IllegalArgumentException("taskId must not be null");
+        }
+        validateWorkerAndToken(workerId, fencingToken);
+        String trimmedWorker = workerId.trim();
+
+        return deadlockRetryExecutor.executeInTransaction("heartbeatTask", () -> {
+            Map<UUID, LockedTaskState> locked = repository.lockTasksInOrder(List.of(taskId));
+            LockedTaskState task = locked.get(taskId);
+            if (task == null) {
+                return new HeartbeatResult.Rejected(
+                        taskId,
+                        RejectionReason.TASK_NOT_FOUND,
+                        null,
+                        0L,
+                        "Task instance '%s' not found".formatted(taskId)
+                );
+            }
+
+            boolean leaseValid = task.state() == TaskState.RUNNING
+                    && trimmedWorker.equals(task.leaseOwner())
+                    && task.fencingToken() == fencingToken
+                    && !task.leaseExpired()
+                    && !task.deadlineExpired();
+            if (leaseValid) {
+                Optional<RenewedLeaseRow> renewed = repository.renewLease(
+                        taskId, trimmedWorker, fencingToken, properties.engine().leaseDurationMs()
+                );
+                if (renewed.isPresent()) {
+                    RenewedLeaseRow row = renewed.get();
+                    return new HeartbeatResult.Renewed(
+                            row.taskId(),
+                            row.fencingToken(),
+                            row.grantedLeaseMs(),
+                            row.leaseExpiresAt(),
+                            row.attemptDeadlineAt()
+                    );
+                }
+            }
+
+            Optional<TaskAttempt> attemptOpt = repository.findAttemptByTaskAndToken(taskId, fencingToken);
+            if (attemptOpt.isPresent()) {
+                TaskAttempt attempt = attemptOpt.get();
+                if ((attempt.status() == AttemptStatus.SUCCEEDED || attempt.status() == AttemptStatus.FAILED)
+                        && trimmedWorker.equals(attempt.workerId())) {
+                    return new HeartbeatResult.AlreadyFinalized(taskId, fencingToken, task.state());
+                }
+                if (attempt.status() == AttemptStatus.CANCELLED) {
+                    return new HeartbeatResult.Rejected(
+                            taskId,
+                            RejectionReason.TASK_CANCELLED,
+                            task.state(),
+                            task.fencingToken(),
+                            "Task was cancelled while attempt with token %d was active".formatted(fencingToken)
+                    );
+                }
+                if (attempt.status() == AttemptStatus.TIMED_OUT) {
+                    return new HeartbeatResult.Rejected(
+                            taskId,
+                            RejectionReason.TASK_TIMED_OUT,
+                            task.state(),
+                            task.fencingToken(),
+                            "Attempt with token %d already timed out".formatted(fencingToken)
+                    );
+                }
+                if (attempt.status() == AttemptStatus.LEASE_EXPIRED) {
+                    return new HeartbeatResult.Rejected(
+                            taskId,
+                            RejectionReason.LEASE_EXPIRED,
+                            task.state(),
+                            task.fencingToken(),
+                            "Attempt with token %d already expired".formatted(fencingToken)
+                    );
+                }
+            }
+
+            RejectionReason reason = classifyCurrentStateRejection(task, trimmedWorker, fencingToken);
+            return new HeartbeatResult.Rejected(
+                    taskId,
+                    reason,
+                    task.state(),
+                    task.fencingToken(),
+                    "Heartbeat rejected (%s) for task state=%s, currentToken=%d, providedToken=%d"
+                            .formatted(reason, task.state(), task.fencingToken(), fencingToken)
+            );
+        });
+    }
+
+    public Optional<TaskStateSnapshot> findTaskStateSnapshot(UUID taskId) {
+        return repository.findTaskStateSnapshot(taskId);
     }
 
     public List<UUID> promoteDueRetries(int batchSize) {

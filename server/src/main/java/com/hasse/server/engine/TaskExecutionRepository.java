@@ -48,6 +48,7 @@ public class TaskExecutionRepository {
                     rs.getLong("timeout_ms"),
                     rs.getLong("fencing_token"),
                     rs.getString("lease_owner"),
+                    Math.max(0L, rs.getLong("granted_lease_ms")),
                     rs.getObject("lease_expires_at", OffsetDateTime.class),
                     rs.getObject("attempt_deadline_at", OffsetDateTime.class),
                     rs.getObject("claimed_at", OffsetDateTime.class)
@@ -154,6 +155,7 @@ public class TaskExecutionRepository {
                         t.timeout_ms,
                         t.fencing_token,
                         t.lease_owner,
+                        GREATEST(0, LEAST(CAST(:leaseDurationMs AS bigint), t.timeout_ms)) AS granted_lease_ms,
                         t.lease_expires_at,
                         t.attempt_deadline_at,
                         t.claimed_at
@@ -189,6 +191,7 @@ public class TaskExecutionRepository {
                     cl.timeout_ms,
                     cl.fencing_token,
                     cl.lease_owner,
+                    cl.granted_lease_ms,
                     cl.lease_expires_at,
                     cl.attempt_deadline_at,
                     cl.claimed_at
@@ -744,6 +747,202 @@ public class TaskExecutionRepository {
             ps.setArray(paramIndex, pgArray);
         };
         return new SqlParameterValue(Types.ARRAY, sqlTypeValue);
+    }
+
+    public Optional<RenewedLeaseRow> renewLease(
+            UUID taskId,
+            String workerId,
+            long fencingToken,
+            long leaseDurationMs
+    ) {
+        return jdbcClient.sql("""
+                UPDATE task_instances
+                SET lease_expires_at = LEAST(
+                        statement_timestamp() + (:leaseDurationMs * INTERVAL '1 millisecond'),
+                        attempt_deadline_at
+                    ),
+                    updated_at = statement_timestamp()
+                WHERE id = :taskId
+                  AND state = 'RUNNING'
+                  AND lease_owner = :workerId
+                  AND fencing_token = :fencingToken
+                  AND lease_expires_at > statement_timestamp()
+                  AND attempt_deadline_at > statement_timestamp()
+                RETURNING
+                    id AS task_id,
+                    fencing_token,
+                    GREATEST(0, FLOOR(EXTRACT(EPOCH FROM (lease_expires_at - statement_timestamp())) * 1000))::bigint AS granted_lease_ms,
+                    lease_expires_at,
+                    attempt_deadline_at
+                """)
+                .param("taskId", taskId)
+                .param("workerId", workerId)
+                .param("fencingToken", fencingToken)
+                .param("leaseDurationMs", leaseDurationMs)
+                .query((rs, rowNum) -> new RenewedLeaseRow(
+                        rs.getObject("task_id", UUID.class),
+                        rs.getLong("fencing_token"),
+                        Math.max(0L, rs.getLong("granted_lease_ms")),
+                        rs.getObject("lease_expires_at", OffsetDateTime.class),
+                        rs.getObject("attempt_deadline_at", OffsetDateTime.class)
+                ))
+                .optional();
+    }
+
+    public List<UUID> findExpiredRunningTaskIds(int batchSize) {
+        return jdbcClient.sql("""
+                SELECT id
+                FROM task_instances
+                WHERE state = 'RUNNING'
+                  AND (lease_expires_at <= statement_timestamp()
+                       OR attempt_deadline_at <= statement_timestamp())
+                ORDER BY lease_expires_at ASC, id ASC
+                LIMIT :batchSize
+                """)
+                .param("batchSize", batchSize)
+                .query(UUID.class)
+                .list();
+    }
+
+    public Optional<Long> reapRunningToReady(
+            UUID taskId,
+            long expectedFencingToken,
+            String errorCode,
+            String errorMessage
+    ) {
+        return jdbcClient.sql("""
+                UPDATE task_instances
+                SET state = 'READY',
+                    fencing_token = fencing_token + 1,
+                    lease_owner = NULL,
+                    lease_expires_at = NULL,
+                    attempt_deadline_at = NULL,
+                    next_retry_at = NULL,
+                    ready_at = statement_timestamp(),
+                    last_error_code = :errorCode,
+                    last_error_message = :errorMessage,
+                    updated_at = statement_timestamp()
+                WHERE id = :taskId
+                  AND state = 'RUNNING'
+                  AND fencing_token = :expectedFencingToken
+                  AND (lease_expires_at <= statement_timestamp()
+                       OR attempt_deadline_at <= statement_timestamp())
+                RETURNING fencing_token
+                """)
+                .param("taskId", taskId)
+                .param("expectedFencingToken", expectedFencingToken)
+                .param("errorCode", errorCode)
+                .param("errorMessage", errorMessage)
+                .query(Long.class)
+                .optional();
+    }
+
+    public Optional<ReapedRetryWaitRow> reapRunningToRetryWait(
+            UUID taskId,
+            long expectedFencingToken,
+            long delayMs,
+            String errorCode,
+            String errorMessage
+    ) {
+        return jdbcClient.sql("""
+                UPDATE task_instances
+                SET state = 'RETRY_WAIT',
+                    fencing_token = fencing_token + 1,
+                    lease_owner = NULL,
+                    lease_expires_at = NULL,
+                    attempt_deadline_at = NULL,
+                    next_retry_at = date_trunc('milliseconds', statement_timestamp() + (:delayMs * INTERVAL '1 millisecond')),
+                    last_error_code = :errorCode,
+                    last_error_message = :errorMessage,
+                    updated_at = statement_timestamp()
+                WHERE id = :taskId
+                  AND state = 'RUNNING'
+                  AND fencing_token = :expectedFencingToken
+                  AND (lease_expires_at <= statement_timestamp()
+                       OR attempt_deadline_at <= statement_timestamp())
+                RETURNING fencing_token, next_retry_at
+                """)
+                .param("taskId", taskId)
+                .param("expectedFencingToken", expectedFencingToken)
+                .param("delayMs", delayMs)
+                .param("errorCode", errorCode)
+                .param("errorMessage", errorMessage)
+                .query((rs, rowNum) -> new ReapedRetryWaitRow(
+                        rs.getLong("fencing_token"),
+                        rs.getObject("next_retry_at", OffsetDateTime.class)
+                ))
+                .optional();
+    }
+
+    public Optional<UUID> reapRunningToDead(
+            UUID taskId,
+            long expectedFencingToken,
+            String errorCode,
+            String errorMessage
+    ) {
+        return jdbcClient.sql("""
+                UPDATE task_instances
+                SET state = 'DEAD',
+                    fencing_token = fencing_token + 1,
+                    lease_owner = NULL,
+                    lease_expires_at = NULL,
+                    attempt_deadline_at = NULL,
+                    next_retry_at = NULL,
+                    last_error_code = :errorCode,
+                    last_error_message = :errorMessage,
+                    completed_at = statement_timestamp(),
+                    updated_at = statement_timestamp()
+                WHERE id = :taskId
+                  AND state = 'RUNNING'
+                  AND fencing_token = :expectedFencingToken
+                  AND (lease_expires_at <= statement_timestamp()
+                       OR attempt_deadline_at <= statement_timestamp())
+                RETURNING workflow_run_id
+                """)
+                .param("taskId", taskId)
+                .param("expectedFencingToken", expectedFencingToken)
+                .param("errorCode", errorCode)
+                .param("errorMessage", errorMessage)
+                .query(UUID.class)
+                .optional();
+    }
+
+    public Optional<TaskStateSnapshot> findTaskStateSnapshot(UUID taskId) {
+        return jdbcClient.sql("""
+                SELECT ti.state AS task_state, ti.fencing_token, wr.state AS run_state
+                FROM task_instances ti
+                JOIN workflow_runs wr ON wr.id = ti.workflow_run_id
+                WHERE ti.id = :taskId
+                """)
+                .param("taskId", taskId)
+                .query((rs, rowNum) -> new TaskStateSnapshot(
+                        TaskState.valueOf(rs.getString("task_state")),
+                        rs.getLong("fencing_token"),
+                        RunState.valueOf(rs.getString("run_state"))
+                ))
+                .optional();
+    }
+
+    public record RenewedLeaseRow(
+            UUID taskId,
+            long fencingToken,
+            long grantedLeaseMs,
+            OffsetDateTime leaseExpiresAt,
+            OffsetDateTime attemptDeadlineAt
+    ) {
+    }
+
+    public record ReapedRetryWaitRow(
+            long newFencingToken,
+            OffsetDateTime nextRetryAt
+    ) {
+    }
+
+    public record TaskStateSnapshot(
+            TaskState taskState,
+            long fencingToken,
+            RunState runState
+    ) {
     }
 
     public record TaskHeader(

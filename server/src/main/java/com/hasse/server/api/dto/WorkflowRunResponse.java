@@ -39,6 +39,7 @@ public record WorkflowRunResponse(
             int attemptCount,
             int maxAttempts,
             long fencingToken,
+            String leaseOwner,
             CancelReason cancelReason,
             OffsetDateTime readyAt,
             OffsetDateTime completedAt

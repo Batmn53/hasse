@@ -19,7 +19,9 @@ public record HasseProperties(
         dag = dag == null ? new Dag(1, 500, 2500) : dag;
         limits = limits == null ? new Limits(262_144, 262_144, 65_536, 65_536) : limits;
         defaults = defaults == null ? new Defaults(3, 1_000L, 30_000L, 30_000L) : defaults;
-        engine = engine == null ? new Engine(10_000L, 10, 100, 3) : engine;
+        engine = engine == null
+                ? new Engine(10_000L, 10, 100, 3, 1_000L, 100, 500L, 100, true)
+                : engine;
     }
 
     public record Dag(
@@ -49,7 +51,12 @@ public record HasseProperties(
             @Min(100) long leaseDurationMs,
             @Min(1) int defaultClaimBatchSize,
             @Min(1) int maxClaimBatchSize,
-            @Min(1) int deadlockMaxRetries
+            @Min(1) int deadlockMaxRetries,
+            @Min(100) long reaperScanIntervalMs,
+            @Min(1) int reaperBatchSize,
+            @Min(50) long retryPollIntervalMs,
+            @Min(1) int retryPollBatchSize,
+            boolean schedulingEnabled
     ) {
     }
 }

@@ -1,0 +1,61 @@
+services:
+  postgres:
+    image: postgres:17.12-alpine3.24
+    container_name: hasse-postgres
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-hasse}
+      POSTGRES_USER: ${POSTGRES_USER:-hasse}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-hasse_local_dev}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - hasse_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER:-hasse} -d $${POSTGRES_DB:-hasse}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+  redis:
+    image: redis:7.4.12-alpine3.22
+    container_name: hasse-redis
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    ports:
+      - "${REDIS_PORT:-6379}:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+  server:
+    build:
+      context: .
+      dockerfile: server/Dockerfile
+    container_name: hasse-server
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      SERVER_PORT: 8080
+      DB_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB:-hasse}
+      DB_USERNAME: ${POSTGRES_USER:-hasse}
+      DB_PASSWORD: ${POSTGRES_PASSWORD:-hasse_local_dev}
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+    ports:
+      - "${SERVER_PORT:-8080}:8080"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8080/actuator/health/readiness || exit 1"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+      start_period: 20s
+    restart: unless-stopped
+
+volumes:
+  hasse_pgdata:

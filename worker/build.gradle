@@ -6,9 +6,17 @@ plugins {
 dependencies {
     implementation project(':proto')
     implementation 'org.springframework.boot:spring-boot-starter'
+    implementation 'org.springframework.boot:spring-boot-starter-actuator'
+    implementation 'org.springframework.boot:spring-boot-starter-grpc-client'
+    implementation 'org.springframework.boot:spring-boot-starter-validation'
+    implementation 'org.springframework.boot:spring-boot-starter-webmvc'
 
     testImplementation 'org.springframework.boot:spring-boot-starter-test'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+bootJar {
+    archiveFileName = 'hasse-worker.jar'
 }
 
 def forbiddenTokens = ['postgresql', 'jdbc', 'flyway', 'lettuce', 'jedis', 'data-redis']
